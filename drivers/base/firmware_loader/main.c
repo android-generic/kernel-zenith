@@ -486,6 +486,8 @@ static const char * const fw_path[] = {
 	"/system/vendor/firmware",
 	"/vendor/firmware/" UTS_RELEASE,
 	"/vendor/firmware",
+	"/mnt/vendor/custom_fw" UTS_RELEASE,
+	"/mnt/vendor/custom_fw",
 	"/lib/firmware/updates/" UTS_RELEASE,
 	"/lib/firmware/updates",
 	"/lib/firmware/" UTS_RELEASE,

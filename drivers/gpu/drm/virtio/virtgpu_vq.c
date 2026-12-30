@@ -624,6 +624,22 @@ static void virtio_gpu_cmd_unref_cb(struct virtio_gpu_device *vgdev,
 	virtio_gpu_cleanup_object(bo);
 }
 
+/* Drop a host resource while keeping the guest object it belonged to. */
+void virtio_gpu_cmd_unref_resource_id(struct virtio_gpu_device *vgdev,
+				      uint32_t resource_id)
+{
+	struct virtio_gpu_resource_unref *cmd_p;
+	struct virtio_gpu_vbuffer *vbuf;
+
+	cmd_p = virtio_gpu_alloc_cmd(vgdev, &vbuf, sizeof(*cmd_p));
+	memset(cmd_p, 0, sizeof(*cmd_p));
+
+	cmd_p->hdr.type = cpu_to_le32(VIRTIO_GPU_CMD_RESOURCE_UNREF);
+	cmd_p->resource_id = cpu_to_le32(resource_id);
+
+	virtio_gpu_queue_ctrl_buffer(vgdev, vbuf);
+}
+
 void virtio_gpu_cmd_unref_resource(struct virtio_gpu_device *vgdev,
 				   struct virtio_gpu_object *bo)
 {

@@ -408,6 +408,13 @@ static int virtio_gpu_plane_prepare_fb(struct drm_plane *plane,
 
 	drm_gem_plane_helper_prepare_fb(plane, new_state);
 
+	if (bo && plane->type == DRM_PLANE_TYPE_PRIMARY) {
+		ret = virtio_gpu_object_set_dumb_format(vgdev, bo,
+				virtio_gpu_translate_format(new_state->fb->format->format));
+		if (ret)
+			return ret;
+	}
+
 	if (!bo || (plane->type == DRM_PLANE_TYPE_PRIMARY && !bo->guest_blob))
 		return 0;
 

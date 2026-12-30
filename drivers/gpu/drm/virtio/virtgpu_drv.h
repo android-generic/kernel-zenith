@@ -104,6 +104,9 @@ struct virtio_gpu_object {
 	bool host3d_blob, guest_blob;
 	uint32_t blob_mem, blob_flags;
 
+	/* Host resource layout, only valid for dumb buffers */
+	uint32_t dumb_format, dumb_width, dumb_height;
+
 	int uuid_state;
 	uuid_t uuid;
 };
@@ -341,6 +344,8 @@ void virtio_gpu_cmd_create_resource(struct virtio_gpu_device *vgdev,
 				    struct virtio_gpu_object_params *params,
 				    struct virtio_gpu_object_array *objs,
 				    struct virtio_gpu_fence *fence);
+void virtio_gpu_cmd_unref_resource_id(struct virtio_gpu_device *vgdev,
+				      uint32_t resource_id);
 void virtio_gpu_cmd_unref_resource(struct virtio_gpu_device *vgdev,
 				   struct virtio_gpu_object *bo);
 int virtio_gpu_panic_cmd_transfer_to_host_2d(struct virtio_gpu_device *vgdev,
@@ -482,6 +487,9 @@ int virtio_gpu_object_create(struct virtio_gpu_device *vgdev,
 			     struct virtio_gpu_object **bo_ptr,
 			     struct virtio_gpu_fence *fence);
 
+int virtio_gpu_object_set_dumb_format(struct virtio_gpu_device *vgdev,
+				      struct virtio_gpu_object *bo,
+				      uint32_t format);
 bool virtio_gpu_is_shmem(struct virtio_gpu_object *bo);
 
 int virtio_gpu_resource_id_get(struct virtio_gpu_device *vgdev,

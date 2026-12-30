@@ -225,6 +225,11 @@ int virtio_gpu_object_create(struct virtio_gpu_device *vgdev,
 		goto err_free_gem;
 
 	bo->dumb = params->dumb;
+	if (bo->dumb) {
+		bo->dumb_format = params->format;
+		bo->dumb_width = params->width;
+		bo->dumb_height = params->height;
+	}
 
 	ret = virtio_gpu_object_shmem_init(vgdev, bo, &ents, &nents);
 	if (ret != 0)
@@ -269,5 +274,78 @@ err_put_id:
 	virtio_gpu_resource_id_put(vgdev, bo->hw_res_handle);
 err_free_gem:
 	drm_gem_shmem_free(shmem_obj);
+	return ret;
+}
+
+/*
+ * Dumb buffers are created without a pixel format, so the host resource
+ * defaults to XRGB8888. In 2D mode the host reads the pixels using the format
+ * of the resource and never learns about the format of the framebuffer.
+ * Recreate the host resource if the two differ, otherwise red and blue are
+ * swapped on screen for XBGR8888 and ABGR8888 framebuffers.
+ */
+int virtio_gpu_object_set_dumb_format(struct virtio_gpu_device *vgdev,
+				      struct virtio_gpu_object *bo,
+				      uint32_t format)
+{
+	static DEFINE_MUTEX(dumb_format_lock);
+	struct virtio_gpu_object_params params = { 0 };
+	struct virtio_gpu_object_array *objs;
+	struct virtio_gpu_mem_entry *ents;
+	uint32_t old_handle, new_handle;
+	unsigned int nents;
+	int ret = 0;
+
+	if (vgdev->has_virgl_3d || !bo->dumb || bo->guest_blob)
+		return 0;
+
+	mutex_lock(&dumb_format_lock);
+	if (bo->dumb_format == format)
+		goto out_unlock;
+
+	objs = virtio_gpu_array_alloc(1);
+	if (!objs) {
+		ret = -ENOMEM;
+		goto out_unlock;
+	}
+
+	ret = virtio_gpu_resource_id_get(vgdev, &new_handle);
+	if (ret < 0)
+		goto err_free_objs;
+
+	ret = virtio_gpu_object_shmem_init(vgdev, bo, &ents, &nents);
+	if (ret)
+		goto err_put_id;
+
+	params.format = format;
+	params.width = bo->dumb_width;
+	params.height = bo->dumb_height;
+
+	old_handle = bo->hw_res_handle;
+	bo->hw_res_handle = new_handle;
+	bo->dumb_format = format;
+	bo->attached = false;
+
+	virtio_gpu_cmd_create_resource(vgdev, bo, &params, NULL, NULL);
+	virtio_gpu_object_attach(vgdev, bo, ents, nents);
+
+	/* Later updates may only cover the damaged area, so upload it all. */
+	virtio_gpu_array_add_obj(objs, &bo->base.base);
+	virtio_gpu_cmd_transfer_to_host_2d(vgdev, 0, bo->dumb_width,
+					   bo->dumb_height, 0, 0, objs, NULL);
+
+	virtio_gpu_cmd_unref_resource_id(vgdev, old_handle);
+	virtio_gpu_notify(vgdev);
+	virtio_gpu_resource_id_put(vgdev, old_handle);
+
+	mutex_unlock(&dumb_format_lock);
+	return 0;
+
+err_put_id:
+	virtio_gpu_resource_id_put(vgdev, new_handle);
+err_free_objs:
+	virtio_gpu_array_put_free(objs);
+out_unlock:
+	mutex_unlock(&dumb_format_lock);
 	return ret;
 }
